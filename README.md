@@ -4,6 +4,8 @@ Chipotle's sales grew 5.4% in 2025. It was still a disappointing year. This proj
 
 It starts with a game: stand in February 2025, see what investors saw, and call each quarter's sales growth. Your score is set against Chipotle's own guidance.
 
+**[Play it and see the full app](https://eih27-finplan.streamlit.app)** (it may need a minute to wake up)
+
 ![The game](docs/images/game.jpg)
 
 ## What it found
