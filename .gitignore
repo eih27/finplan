@@ -1,0 +1,17 @@
+.venv/
+.env
+.mysql/
+.DS_Store
+__pycache__/
+.pytest_cache/
+.coverage
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/processed/transactions_classified.parquet
+!data/processed/products.parquet
+# personal study notes
+docs/learning_guide.md
+docs/resume_bullets.md
+docs/case_study.md
