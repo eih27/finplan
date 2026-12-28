@@ -1,84 +1,62 @@
-"""Every page runs without errors, and what it shows equals the model."""
-import re
+from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from src.budgeting.plan import budget_2011
-from src.config import ROOT
-from src.financial_modeling.history import actuals
-from src.forecasting.rolling import forecast_plan
-from src.scenario_planning.scenarios import run
+from src.model.game import QUARTERS, actual
 
-pytestmark = pytest.mark.usefixtures("classified")
-PAGES = sorted((ROOT / "pages").glob("*.py"))
+PAGES = sorted(p.name for p in (Path(__file__).parents[1] / "pages").glob("*.py"))
 
 
-def open_page(name: str, **state) -> AppTest:
-    at = AppTest.from_file(str(ROOT / "pages" / f"{name}.py"), default_timeout=60)
-    for k, v in state.items():
-        at.session_state[k] = v
-    at.run()
-    assert not at.exception, at.exception
-    return at
+def load(name: str) -> AppTest:
+    a = AppTest.from_file(f"../pages/{name}", default_timeout=60).run()
+    assert not a.exception
+    return a
 
 
-def text(at: AppTest) -> str:
-    return re.sub(r"<[^>]+>", "|", " ".join(h.proto.body for h in at.get("html")))
+def words(a: AppTest) -> str:
+    return " ".join([m.value for m in a.markdown] + [t.value for t in a.title] + [getattr(h, "body", None) or getattr(h.proto, "body", "") for h in a.get("html")])
 
 
-@pytest.mark.parametrize("path", PAGES, ids=lambda p: p.stem)
-def test_page_opens(path):
-    assert text(open_page(path.stem))
+@pytest.mark.parametrize("name", PAGES)
+def test_page_opens(name):
+    text = words(load(name))
+    assert ">nan<" not in text and "None<" not in text
 
 
-@pytest.mark.parametrize("view,month", [("Year to date", 1), ("Month", 7), ("Quarter", 6)])
-@pytest.mark.parametrize("name", ["executive_overview", "variance_analysis"])
-def test_period_filter(name, view, month):
-    open_page(name, _period_view=view, _period_m=month, _period_q=3)
+def test_app_starts():
+    assert not AppTest.from_file("../app.py", default_timeout=60).run().exception
 
 
-def test_statements_show_the_model(classified):
-    body = text(open_page("financial_statements"))
-    for k in ("net_revenue", "ebitda", "net_income"):
-        assert f"${actuals(2011)[k].sum():,.0f}" in body
+def test_perfect_game_beats_the_guidance():
+    a = load("beat_the_guidance.py")
+    for i, q in enumerate(QUARTERS):
+        assert "Customer visits fell in every quarter" not in words(a)
+        a.slider(key=f"call_{i}").set_value(round(actual(q) * 200) / 2).run()
+        a.button[0].click().run()
+        assert not a.exception
+    assert "You beat Chipotle" in words(a) and "1st of four" in words(a)
+    a.button[0].click().run()
+    assert "Quarter 1 of 4" in words(a)
 
 
-def test_untouched_budget_is_the_approved_budget():
-    body = text(open_page("annual_budget"))
-    assert body.count("Same as approved") == 5 and f"${budget_2011().statements['ebitda'].sum():,.0f}" in body
+def test_game_never_shows_a_quarter_early():
+    a = load("beat_the_guidance.py")
+    assert "2025-04-23" not in words(a) and "-0.4%" not in words(a)
 
 
-def test_budget_driver_changes_the_result():
-    at = open_page("annual_budget")
-    next(n for n in at.number_input if n.label.startswith("Customer growth")).set_value(0.0).run()
-    assert not at.exception and "Same as approved" not in text(at).split("Ending cash")[0].split("Gross profit")[1][:60]
+def test_what_if_levers_and_scenarios():
+    a = load("what_if.py")
+    assert "same as base" in words(a)
+    a.slider(key="lv_transactions").set_value(-8.0).run()
+    assert not a.exception and "vs base" in words(a)
+    a.get("button_group")[0].set_value("Downside").run()
+    assert not a.exception and a.slider(key="lv_transactions").value == -4.0
 
 
-def test_scenario_levers_match_the_engine():
-    at = open_page("scenario_planner")
-    at.slider(key="lv_demand").set_value(-10).run()
-    at.slider(key="lv_cogs").set_value(5).run()
-    assert not at.exception
-    s = run({"demand": -0.10, "cogs": 0.05}).statements
-    assert f"${s['ebitda'].sum():,.0f}" in text(at) and f"${s['cash'].iloc[-1]:,.0f}" in text(at)
-
-
-def test_custom_scenario_reaches_the_statements():
-    at = open_page("financial_statements", custom_levers={"price": 0.05}, _scenario="Custom")
-    at.segmented_control[0].set_value("FY2012 forecast").run()
-    assert not at.exception and f"${run({'price': 0.05}).statements['net_income'].sum():,.0f}" in text(at)
-
-
-@pytest.mark.parametrize("category,country", [("Lighting & Candles", "All"), ("All", "Germany"), ("Seasonal & Christmas", "Saudi Arabia")])
-def test_product_filters_including_tiny_selections(category, country):
-    open_page("product_profitability", _category=category, _country=country)
-
-
-def test_forecast_page_shows_the_plan():
-    assert f"${forecast_plan().statements['ebitda'].sum():,.0f}" in text(open_page("rolling_forecast"))
-
-
-def test_whole_app_starts():
-    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60).run()
-    assert not at.exception
+@pytest.mark.parametrize("name", ["statements.py", "plan_vs_actual.py", "the_year.py"])
+def test_every_choice_works(name):
+    a = load(name)
+    for option in a.get("button_group")[0].options:
+        a.get("button_group")[0].set_value(getattr(option, "content", option)).run()
+        assert not a.exception

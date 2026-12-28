@@ -5,13 +5,10 @@
 __pycache__/
 .pytest_cache/
 .coverage
-data/raw/*
-data/processed/*
-!data/raw/.gitkeep
-!data/processed/.gitkeep
-!data/processed/transactions_classified.parquet
-!data/processed/products.parquet
+data/raw/
+data/processed/
 # personal study notes
 docs/learning_guide.md
 docs/resume_bullets.md
 docs/case_study.md
+docs/v1-uk-shop/
